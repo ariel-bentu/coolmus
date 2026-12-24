@@ -254,9 +254,22 @@ export function cutStroke(stroke, cx, cy, radius) {
  * jitter a pen shows on a slow straight line. The window narrows towards the
  * ends so they stay put, and only the tail the newest sample reaches is redone:
  * `points` before index `settled` no longer change.
+ *
+ * With `inkWidth` (the pen's width) the pressure is also evened out to look
+ * like a real pen: see EVENNESS and `finish`. That is stored in the points, so
+ * pages already written keep their look.
  */
+// Some pens report a light touch for the start of each stroke and a hard one
+// until they lift, which draws faint starts and blunt ends. Ink from a good
+// tablet has a full start, a steady body and a tapered end.
+/** The least ink pressure, for the lightest touch; the rest follows the pen. */
+const EVENNESS = 0.5;
+/** Lengths, in pen widths, of the start brought up to the stroke's weight and of the tapered end. */
+const START = 4, END = 5;
+
 export class Smoother {
-  constructor(strength, minDistance, sigma) {
+  constructor(strength, minDistance, sigma, inkWidth = 0) {
+    this.inkWidth = inkWidth;
     this.a = 1 - Math.min(0.95, Math.max(0, strength));
     this.min = minDistance;
     this.sigma = sigma;
@@ -267,6 +280,7 @@ export class Smoother {
   }
   push([x, y, p]) {
     const raw = this.raw, n = raw.length;
+    if (this.inkWidth) p = EVENNESS + (1 - EVENNESS) * p;
     let q = [x, y, p];
     if (n) {
       const l = raw[n - 1];
@@ -278,8 +292,29 @@ export class Smoother {
     const reach = 3 * this.sigma, end = this.s[n];
     let i = n;
     while (i > 0 && end - this.s[i - 1] < reach) i--;
-    this.points.length = this.settled = i;
-    for (let k = i; k <= n; k++) this.points.push(this.fair(k));
+    if (end < START * this.inkWidth) i = 0; // the start's weight isn't known yet
+    this.points.length = this.settled;
+    for (let k = this.settled; k <= n; k++) this.points.push(this.weighted(k));
+    this.settled = i;
+  }
+  /** Point `k` evened out; near the start, as heavy as the stroke soon gets. */
+  weighted(k) {
+    const q = this.fair(k);
+    const start = START * this.inkWidth;
+    if (this.s[k] >= start) return q;
+    let p = q[2];
+    for (let j = k; j < this.raw.length && this.s[j] <= start; j++) p = Math.max(p, this.raw[j][2]);
+    return [q[0], q[1], p];
+  }
+  /** The pen lifted: tapers the end, over at most a third of the stroke. */
+  finish() {
+    const { points, s } = this, n = points.length - 1;
+    if (!this.inkWidth || n < 1) return;
+    const len = Math.min(END * this.inkWidth, s[n] / 3);
+    for (let k = n; k >= 0 && s[n] - s[k] < len; k--) {
+      const [x, y, p] = points[k];
+      points[k] = [x, y, (p * (s[n] - s[k])) / len];
+    }
   }
   fair(k) {
     const { raw, s } = this;

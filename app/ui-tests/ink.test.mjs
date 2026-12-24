@@ -137,6 +137,49 @@ test('smoothed points before `settled` no longer change', () => {
   assert.ok(sm.settled > 50);
 });
 
+/** A stroke as some pens report it: light at the start, hard until it lifts. */
+const heavyEnd = (inkWidth) => {
+  const sm = new Smoother(0.35, 0.4, 2.8, inkWidth);
+  for (let i = 0; i <= 80; i++) sm.push([i / 2, 0, Math.min(0.7, 0.05 + i / 60)]);
+  return sm;
+};
+
+test('ink has a full start, a steady body and a tapered end', () => {
+  const sm = heavyEnd(2);
+  sm.finish();
+  const w = sm.points.map((q) => widthAt(pen(), q[2]));
+  const mid = w[Math.floor(w.length / 2)];
+  assert.ok(w[0] > 0.8 * mid, `start ${w[0]} of ${mid}`);
+  assert.ok(w.at(-1) < 0.5 * mid, `end ${w.at(-1)} of ${mid}`);
+  assert.ok(w.every((x, i) => !i || Math.abs(x - w[i - 1]) < 0.2), 'no steps in the width');
+});
+
+test('without an ink width the pressure stays as the pen reports it', () => {
+  const sm = heavyEnd(0);
+  const before = structuredClone(sm.points);
+  sm.finish();
+  assert.deepEqual(sm.points, before);
+  close(sm.points[0][2], 0.05);
+});
+
+test('a dot stays a dot', () => {
+  const sm = new Smoother(0.35, 0.4, 2.8, 2);
+  sm.push([5, 5, 0.3]);
+  sm.finish();
+  assert.ok(sm.points.length === 1 && sm.points[0][2] > 0.5);
+});
+
+test('inked points before `settled` no longer change either', () => {
+  const sm = new Smoother(0.3, 0.1, 2, 3);
+  let settled = [];
+  for (let i = 0; i < 80; i++) {
+    sm.push([i * 0.7, Math.sin(i / 3) * 5, i / 80]);
+    assert.deepEqual(sm.points.slice(0, settled.length), settled);
+    settled = sm.points.slice(0, sm.settled).map((p) => [...p]);
+  }
+  assert.ok(sm.settled > 50);
+});
+
 test('a nearly straight stroke straightens to its end', () => {
   const wobbly = Array.from({ length: 50 }, (_, i) => [i * 4, 100 + Math.sin(i) * 3, i % 2 ? 0.4 : 0.6]);
   const line = straightLine(wobbly, [196, 101, 0.5], 24);

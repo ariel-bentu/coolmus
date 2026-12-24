@@ -952,11 +952,17 @@ export class SketchCanvas {
       }
       e.preventDefault(); // keep focus in the new text box
     } else if ((e.button === 0 || e.pointerType !== 'mouse') && onSheet(this.page, ...this.toPage(e))) {
-      const smoother = new Smoother(this.smoothing, 0.4 / this.zoom, (8 * this.smoothing) / this.zoom);
+      const smoother = new Smoother(this.smoothing, 0.4 / this.zoom, (8 * this.smoothing) / this.zoom, this.inkWidth(e));
       this.gesture = { kind: 'draw', id: e.pointerId, smoother, stroke: { id: uid(), pen: structuredClone(this.pen), points: smoother.points } };
       this.addPoint(this.toPage(e));
       this.drawTop();
     }
+  }
+
+  /** The pen's width if its pressure is evened out; a pencil shows it as it is. */
+  inkWidth(e) {
+    const { pressure_sensitive, style, width } = this.pen;
+    return e.pointerType === 'pen' && pressure_sensitive && style !== 'Pencil' && style !== 'Highlighter' ? width : 0;
   }
 
   selectDown(e) {
@@ -1002,6 +1008,7 @@ export class SketchCanvas {
       g.stroke.points = linePoints(g.line.start, p, g.line.pressure);
       return;
     }
+    g.pressure = p[2];
     g.smoother.push(p);
     if (!g.hold || Math.hypot(p[0] - g.hold[0], p[1] - g.hold[1]) > HOLD_SLOP / this.zoom) {
       g.hold = p;
@@ -1084,7 +1091,11 @@ export class SketchCanvas {
     this.live.style.cursor = '';
     if (cancelled) return this.cancelGesture(g);
     if (g.kind === 'draw') {
-      this.addPoint(this.toPage(e), g);
+      const p = this.toPage(e);
+      // A lifting pen reports no pressure; the taper takes care of the end.
+      if (g.smoother.inkWidth) p[2] = g.pressure;
+      this.addPoint(p, g);
+      if (!g.line) g.smoother.finish();
       if (g.stroke.points.length) this.onCommit({ strokes: [...this.page.strokes, g.stroke] });
       this.requestRender();
     } else if (g.kind === 'erase') {
