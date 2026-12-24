@@ -22,7 +22,8 @@ struct Incoming {
     file: String,
     /// Position among the file's pages.
     index: usize,
-    /// The notebook, section groups and section it is in.
+    /// The folders below the picked one, then the notebook, section groups and
+    /// section it is in.
     folders: Vec<String>,
     page: Page,
 }
@@ -53,7 +54,8 @@ pub struct Candidate {
     /// The page here and its last edit, unless new.
     path: Option<String>,
     edited_here: Option<u64>,
-    /// For a new page: where its section's other pages are, if any are here.
+    /// For a new page: its section's folder here, or for a new section the one
+    /// to create beside the notebook's others. None if none of them are here.
     folder: Option<String>,
 }
 
@@ -107,10 +109,20 @@ fn flatten(file: &str, entry: Entry, folders: &mut Vec<String>, out: &mut Vec<In
     folders.pop();
 }
 
-fn read(file: &str) -> Result<Vec<Incoming>, String> {
+/// The folders between `root` and what `file` holds: the notebook's folder
+/// (which names the notebook itself) or the section file.
+fn folders_above(root: &Path, file: &Path) -> Vec<String> {
+    let notebook = file.extension().is_some_and(|e| e.eq_ignore_ascii_case("onetoc2"));
+    let item = if notebook { file.parent().unwrap_or(file) } else { file };
+    let above = item.parent().and_then(|p| p.strip_prefix(root).ok());
+    above.into_iter().flat_map(|p| p.components()).map(|c| safe(&c.as_os_str().to_string_lossy(), "OneNote")).collect()
+}
+
+/// Reads a file found in the picked folder `root`.
+fn read(root: &str, file: &str) -> Result<Vec<Incoming>, String> {
     let entry = onenote_import::read_file(Path::new(file)).map_err(|e| e.to_string())?;
     let mut out = Vec::new();
-    flatten(file, entry, &mut Vec::new(), &mut out);
+    flatten(file, entry, &mut folders_above(Path::new(root), Path::new(file)), &mut out);
     Ok(out)
 }
 
@@ -119,10 +131,15 @@ fn edited_here(s: &PageStamp) -> bool {
     s.modified / 1000 * 1000 != s.modified && s.modified != s.created
 }
 
-/// (section folder, page name) of a page file.
-fn place(path: &str) -> (&str, &str) {
-    let (dir, file) = path.rsplit_once('/').unwrap_or(("", path));
-    (dir.rsplit('/').next().unwrap_or(""), file.rsplit_once('.').map_or(file, |(stem, _)| stem))
+/// A page file's name without its extension.
+fn stem(path: &str) -> &str {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    file.rsplit_once('.').map_or(file, |(stem, _)| stem)
+}
+
+/// A page's name with the last `depth` folders it is in.
+fn place<'a>(folders: impl DoubleEndedIterator<Item = &'a str>, name: &'a str, depth: usize) -> Vec<&'a str> {
+    std::iter::once(name).chain(folders.rev().take(depth)).collect()
 }
 
 /// The only item in a list, if it has just one.
@@ -145,33 +162,41 @@ fn plan(mut incoming: Vec<Incoming>, here: &[PageStamp]) -> Preview {
         .map(|i| {
             let same = by_created.get(&i.page.created)?;
             // A page duplicated here: the one still named as in OneNote.
-            same.iter().find(|s| place(&s.path).1 == i.page.title).or(same.first()).copied()
+            same.iter().find(|s| stem(&s.path) == i.page.title).or(same.first()).copied()
         })
         .collect();
 
-    // By name only where one page on each side has it.
-    let taken: HashSet<&str> = matches.iter().flatten().map(|s| s.path.as_str()).collect();
-    let mut names_here: HashMap<(&str, &str), Vec<&PageStamp>> = HashMap::new();
-    for s in here.iter().filter(|s| !taken.contains(s.path.as_str())) {
-        names_here.entry(place(&s.path)).or_default().push(s);
-    }
-    let name = |i: &Incoming| (i.folders.last().cloned().unwrap_or_default(), i.page.title.clone());
-    let mut names_in: HashMap<(String, String), usize> = HashMap::new();
-    for i in &incoming {
-        *names_in.entry(name(i)).or_default() += 1;
-    }
-    for (i, m) in incoming.iter().zip(&mut matches) {
-        let key = name(i);
-        if m.is_none() && names_in[&key] == 1 {
-            *m = only(names_here.get(&(key.0.as_str(), key.1.as_str())));
+    // By name only where one page on each side has it: first with the notebook's
+    // (or section group's) name, then in case that was renamed, without.
+    for depth in [2, 1] {
+        let taken: HashSet<&str> = matches.iter().flatten().map(|s| s.path.as_str()).collect();
+        let mut names_here: HashMap<Vec<String>, Vec<&PageStamp>> = HashMap::new();
+        for s in here.iter().filter(|s| !taken.contains(s.path.as_str())) {
+            let dir = s.path.rsplit_once('/').map_or("", |(dir, _)| dir);
+            names_here.entry(place(dir.split('/'), stem(&s.path), depth).into_iter().map(String::from).collect()).or_default().push(s);
+        }
+        let name = |i: &'_ Incoming| -> Vec<String> { place(i.folders.iter().map(String::as_str), &i.page.title, depth).into_iter().map(String::from).collect() };
+        let mut names_in: HashMap<Vec<String>, usize> = HashMap::new();
+        for (i, _) in incoming.iter().zip(&matches).filter(|(_, m)| m.is_none()) {
+            *names_in.entry(name(i)).or_default() += 1;
+        }
+        for (i, m) in incoming.iter().zip(&mut matches).filter(|(_, m)| m.is_none()) {
+            let key = name(i);
+            if names_in[&key] == 1 {
+                *m = only(names_here.get(&key));
+            }
         }
     }
 
-    // Where most of each section's pages are now.
+    // Where most of each section's pages are now, and the folder most of a
+    // notebook's (or section group's) sections are in: a new one goes beside them.
     let mut homes: HashMap<(&str, &[String]), HashMap<&str, usize>> = HashMap::new();
     for (i, m) in incoming.iter().zip(&matches) {
         if let Some((dir, _)) = m.and_then(|s| s.path.rsplit_once('/')) {
             *homes.entry((&i.file, &i.folders)).or_default().entry(dir).or_default() += 1;
+            if let (Some((_, [_, ..])), Some((parent, _))) = (i.folders.split_last(), dir.rsplit_once('/')) {
+                *homes.entry((&i.file, &i.folders[..i.folders.len() - 1])).or_default().entry(parent).or_default() += 1;
+            }
         }
     }
 
@@ -191,7 +216,11 @@ fn plan(mut incoming: Vec<Incoming>, here: &[PageStamp]) -> Preview {
                 continue;
             }
         };
-        let home = homes.get(&(i.file.as_str(), i.folders.as_slice())).and_then(|h| h.iter().max_by_key(|(dir, n)| (**n, std::cmp::Reverse(**dir))));
+        let home = |folders: &[String]| {
+            let votes = homes.get(&(i.file.as_str(), folders))?;
+            votes.iter().max_by_key(|(dir, n)| (**n, std::cmp::Reverse(**dir))).map(|(dir, _)| dir.to_string())
+        };
+        let beside = || i.folders.split_last().and_then(|(section, above)| Some(format!("{}/{section}", home(above)?)));
         pages.push(Candidate {
             file: i.file.clone(),
             index: i.index,
@@ -201,7 +230,7 @@ fn plan(mut incoming: Vec<Incoming>, here: &[PageStamp]) -> Preview {
             edited,
             path: m.map(|s| s.path.clone()),
             edited_here: m.map(|s| s.modified),
-            folder: home.filter(|_| m.is_none()).map(|(dir, _)| dir.to_string()),
+            folder: if m.is_none() { home(&i.folders).or_else(beside) } else { None },
         });
     }
     Preview { pages, since: first_changed.or(last_same.map(|t| t + 1000)), failed: Vec::new() }
@@ -227,12 +256,28 @@ fn bring(store: &mut Store, folder: &str, pick: &Pick, incoming: &Incoming) -> R
     }
 }
 
+/// A picked folder and the OneNote files in it.
+#[derive(Serialize)]
+pub struct Found {
+    root: String,
+    files: Vec<String>,
+}
+
+/// Lets the user pick a folder and finds the notebooks and sections in it, at
+/// any depth. None if cancelled.
+#[tauri::command]
+pub async fn pick_onenote_folder() -> CmdResult<Option<Found>> {
+    let Some(dir) = rfd::AsyncFileDialog::new().pick_folder().await else { return Ok(None) };
+    let files = onenote_import::find_files(dir.path()).map_err(|e| e.to_string())?;
+    Ok(Some(Found { root: dir.path().display().to_string(), files: files.iter().map(|f| f.display().to_string()).collect() }))
+}
+
 /// Compares OneNote files with the pages in all the folders, changing nothing.
 #[tauri::command]
-pub async fn preview_onenote_update(state: State<'_, AppState>, files: Vec<String>) -> CmdResult<Preview> {
+pub async fn preview_onenote_update(state: State<'_, AppState>, root: String, files: Vec<String>) -> CmdResult<Preview> {
     let (mut incoming, mut failed) = (Vec::new(), Vec::new());
     for file in &files {
-        match read(file) {
+        match read(&root, file) {
             Ok(pages) => incoming.extend(pages),
             Err(e) => failed.push(format!("{file}: {e}")),
         }
@@ -244,7 +289,7 @@ pub async fn preview_onenote_update(state: State<'_, AppState>, files: Vec<Strin
 /// Brings the chosen pages: replaces those already here (the old file goes to
 /// the Recycle Bin) and adds the new ones. One that fails doesn't stop the rest.
 #[tauri::command]
-pub async fn update_from_onenote(app: AppHandle, state: State<'_, AppState>, folder: String, picks: Vec<Pick>) -> CmdResult<Updated> {
+pub async fn update_from_onenote(app: AppHandle, state: State<'_, AppState>, root: String, folder: String, picks: Vec<Pick>) -> CmdResult<Updated> {
     let mut by_file: HashMap<&str, Vec<&Pick>> = HashMap::new();
     for p in &picks {
         by_file.entry(&p.file).or_default().push(p);
@@ -252,7 +297,7 @@ pub async fn update_from_onenote(app: AppHandle, state: State<'_, AppState>, fol
     let mut result = Updated::default();
     let (mut done, total) = (0, picks.len());
     for (file, picks) in by_file {
-        let incoming = match read(file) {
+        let incoming = match read(&root, file) {
             Ok(pages) => pages,
             Err(e) => {
                 result.failed.push(format!("{file}: {e}"));
@@ -326,6 +371,52 @@ mod tests {
         assert_eq!(found(&p, "Plan").unwrap().path.as_deref(), Some("/r/Book/Math/Plan.pdf"));
         // Two pages with one title: never guess which to replace.
         assert!(p.pages.iter().filter(|c| c.title == "Twin").all(|c| c.status == Status::New));
+    }
+
+    #[test]
+    fn same_section_and_title_in_two_notebooks_are_told_apart() {
+        let mut other = incoming(0, "Plan", 102, 20 * DAY);
+        (other.file, other.folders[0]) = ("m.one".into(), "Book 2".into());
+        let p = plan(vec![incoming(0, "Plan", 101, 20 * DAY), other], &[here("/r/Book/Math/Plan.pdf", 1, DAY), here("/r/Book 2/Math/Plan.pdf", 2, DAY)]);
+        let mut paths: Vec<_> = p.pages.iter().map(|c| (c.folders[0].as_str(), c.path.as_deref().unwrap())).collect();
+        paths.sort();
+        assert_eq!(paths, [("Book", "/r/Book/Math/Plan.pdf"), ("Book 2", "/r/Book 2/Math/Plan.pdf")]);
+    }
+
+    #[test]
+    fn folders_below_the_picked_one_are_kept() {
+        let above = |file: &str| folders_above(Path::new("/dl/top"), Path::new(file));
+        assert_eq!(above("/dl/top/folder1/Open Notebook.onetoc2"), [""; 0]); // folder1 is the notebook
+        assert_eq!(above("/dl/top/folder1/Book/Open Notebook.onetoc2"), ["folder1"]);
+        assert_eq!(above("/dl/top/folder2/Math.one"), ["folder2"]);
+        assert_eq!(above("/dl/top/Open Notebook.onetoc2"), [""; 0]); // the picked folder is the notebook
+    }
+
+    #[test]
+    fn a_new_section_goes_beside_the_notebooks_other_sections() {
+        // The sections are directly in /r here, without a folder for the notebook.
+        let at = |section: &str, title: &str, created| {
+            let mut i = incoming(created as usize, title, created, 20 * DAY);
+            i.folders = vec!["Download".into(), section.into()];
+            i
+        };
+        let p = plan(vec![at("folder1", "Old", 1), at("folder1", "New", 2), at("folder3", "First", 3)], &[here("/r/folder1/Old.pdf", 1, 10 * DAY)]);
+        assert_eq!(found(&p, "New").unwrap().folder.as_deref(), Some("/r/folder1"));
+        assert_eq!(found(&p, "First").unwrap().folder.as_deref(), Some("/r/folder3"));
+
+        let root = std::env::temp_dir().join(format!("coolmus-beside-{}", coolmus_core::new_id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let mut store = Store::new(vec![root.clone()], Vec::new());
+        let r = coolmus_store::api_path(&root);
+        let pick = Pick { file: "n.one".into(), index: 0, path: None, folder: Some(format!("{r}/folder3")) };
+        bring(&mut store, &r, &pick, &at("folder3", "First", 3)).unwrap();
+        // Separate section files, without a notebook file.
+        let mut loose = at("folder2", "Loose", 4);
+        loose.folders.remove(0);
+        bring(&mut store, &r, &Pick { folder: None, ..pick }, &loose).unwrap();
+        let paths: Vec<String> = store.page_stamps().into_iter().map(|s| s.path).collect();
+        assert_eq!(paths, [format!("{r}/folder2/Loose.pdf"), format!("{r}/folder3/First.pdf")]);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

@@ -763,17 +763,19 @@ async function importOneNote(folder) {
 }
 
 /**
- * Brings what was edited in OneNote after the import: compares a newer copy of
- * the notebook with the pages here and updates the ones the user chooses.
+ * Brings what was edited in OneNote after the import: compares all the notebooks
+ * and sections in a folder the user picks with the pages here and updates the ones the user chooses.
  * New pages whose section isn't here go into `folder`.
  */
 async function updateFromOneNote(folder) {
-  const files = await call('pick_onenote_files');
-  if (!files.length) return;
+  const found = await call('pick_onenote_folder');
+  if (!found) return;
+  const { root, files } = found;
+  if (!files.length) return error(t('noOneNoteFiles'));
   await saveNow();
   if (state.current?.dirty) return; // couldn't be saved (already reported)
   showProgress({ text: t('comparingOneNote'), done: 0, total: 0 });
-  const preview = await call('preview_onenote_update', { files }).finally(() => {
+  const preview = await call('preview_onenote_update', { root, files }).finally(() => {
     showProgress(null);
     setStatus('');
   });
@@ -792,7 +794,7 @@ async function updateFromOneNote(folder) {
   show(0);
   const unlisten = await window.__TAURI__.event.listen('onenote-progress', (e) => show(e.payload.pagesDone));
   try {
-    const done = await call('update_from_onenote', { folder, picks });
+    const done = await call('update_from_onenote', { root, folder, picks });
     setStatus(t('updatedOneNote', done.pages));
     if (done.failed.length) error(t('importFailed', done.failed.join('\n')));
   } finally {

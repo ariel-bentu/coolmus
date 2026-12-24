@@ -101,7 +101,7 @@ Right-click a folder → *Import from OneNote…* and pick one or more files: `O
 - **Pictures** keep their position and size.
 - Right-to-left pages, which OneNote stores at negative positions, are moved onto the page.
 
-**Edited in OneNote after importing?** Download the notebook again as above, then right-click the folder → *Update from OneNote…* and pick the new files. Coolmus compares them with your pages and lists, latest first, the pages edited in OneNote since a date, which starts at the first edit made there after the import; change it to see more or fewer, and untick any page you don't want. *Update* replaces those pages whole and adds new ones to their section's folder.
+**Edited in OneNote after importing?** Download again as above, then right-click the folder your notebooks are in → *Update from OneNote…* and pick the unzipped folder: one notebook's, or a folder above several, which are all updated together (for the sections `Coolmus/folder1` and `Coolmus/folder2`, right-click `Coolmus` and pick the folder with `folder1.one` and `folder2.one`). Coolmus compares them with your pages and lists, latest first, the pages edited in OneNote since a date, which starts at the first edit made there after the import; change it to see more or fewer, and untick any page you don't want. *Update* replaces those pages whole and adds new ones to their section's folder.
 
 - A page is found even if you renamed or moved it in Coolmus, and keeps its name, place and tags. The version it replaces goes to the Recycle Bin.
 - A page also edited in Coolmus is marked and starts unticked: updating it replaces what you wrote here.

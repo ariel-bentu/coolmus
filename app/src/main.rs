@@ -53,6 +53,7 @@ fn main() {
             commands::save_png,
             commands::pick_onenote_files,
             commands::import_onenote,
+            onenote_update::pick_onenote_folder,
             onenote_update::preview_onenote_update,
             onenote_update::update_from_onenote,
             updates::check_update,

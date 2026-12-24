@@ -9,7 +9,7 @@
 //! 0.01 mm, font sizes in half-points. Coolmus uses pixels at 96 DPI.
 
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use base64::Engine;
 use onenote_parser::contents::{Content, EmbeddedObject, Image, Ink, Outline, OutlineElement, OutlineItem, RichText};
@@ -78,6 +78,40 @@ pub fn read_file(path: &Path) -> Result<Entry, Error> {
         }
         _ => Err(Error::NotOneNote),
     }
+}
+
+/// The OneNote files to read for everything under `dir`: each notebook's
+/// `.onetoc2`, which covers its folder, and the `.one` sections outside notebooks.
+pub fn find_files(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let (mut notebooks, mut sections, mut folders) = (Vec::new(), Vec::new(), Vec::new());
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if is_recycle_bin(&name) || name.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        // Not through links, which could lead back here.
+        if entry.file_type()?.is_dir() {
+            folders.push(path);
+            continue;
+        }
+        match path.extension().map(|e| e.to_string_lossy().to_lowercase()).as_deref() {
+            Some("onetoc2") => notebooks.push(path),
+            Some("one") => sections.push(path),
+            _ => {}
+        }
+    }
+    if !notebooks.is_empty() {
+        notebooks.sort();
+        return Ok(notebooks);
+    }
+    sections.sort();
+    folders.sort();
+    for folder in folders {
+        sections.extend(find_files(&folder)?);
+    }
+    Ok(sections)
 }
 
 /// OneNote's own recycle bin, which a notebook download includes.
@@ -339,6 +373,22 @@ mod tests {
         // Content already on the page stays put.
         place_on_page(&mut page);
         assert_eq!(page.strokes[0].points[0].x, 40.0);
+    }
+
+    #[test]
+    fn every_notebook_and_loose_section_in_a_folder_is_found() {
+        let root = std::env::temp_dir().join(format!("onenote-find-{}", new_id()));
+        for f in [
+            "A/Open Notebook.onetoc2", "A/s.one", "A/Group/Open Notebook.onetoc2", "A/OneNote_RecycleBin/x.one",
+            "deep/er/B/Open Notebook.onetoc2", "loose/t.ONE", "loose/notes.txt", "OneNote_RecycleBin/y.one",
+        ] {
+            let path = root.join(f);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "").unwrap();
+        }
+        let expected = ["A/Open Notebook.onetoc2", "deep/er/B/Open Notebook.onetoc2", "loose/t.ONE"].map(|f| root.join(f));
+        assert_eq!(find_files(&root).unwrap(), expected);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
