@@ -11,6 +11,7 @@ import { pagePng, printSheets } from './export.js';
 import * as bg from './background.js';
 import { fromBlob, pickFile, takePhoto } from './media.js';
 import { editLabel, labelText } from './labels.js';
+import { chooseUpdates } from './onenote.js';
 import { bindPalmRejection } from './palm.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -432,6 +433,7 @@ const treeCtx = {
   print: (node) => (node.kind === 'folder' || node.kind === 'root' ? printFolder(node) : printPages([node.path], node.name)),
   removeRoot: (node) => removeRoot(node),
   importOneNote: (folder) => importOneNote(folder),
+  updateFromOneNote: (folder) => updateFromOneNote(folder),
   select: (node) => (state.treeSel = { path: node.path, kind: node.kind }),
   folderLabel,
   folderPath: (path) => pathNodes(folderParts(path)),
@@ -757,6 +759,47 @@ async function importOneNote(folder) {
     await refreshTree();
     setStatus(t('importedOneNote', pages, files.length - failed.length, folderLabel(folder)));
     if (failed.length) error(t('importFailed', failed.join('\n')));
+  }
+}
+
+/**
+ * Brings what was edited in OneNote after the import: compares a newer copy of
+ * the notebook with the pages here and updates the ones the user chooses.
+ * New pages whose section isn't here go into `folder`.
+ */
+async function updateFromOneNote(folder) {
+  const files = await call('pick_onenote_files');
+  if (!files.length) return;
+  await saveNow();
+  if (state.current?.dirty) return; // couldn't be saved (already reported)
+  showProgress({ text: t('comparingOneNote'), done: 0, total: 0 });
+  const preview = await call('preview_onenote_update', { files }).finally(() => {
+    showProgress(null);
+    setStatus('');
+  });
+  if (preview.failed.length) error(t('importFailed', preview.failed.join('\n')));
+  if (preview.failed.length === files.length) return;
+  const picks = await chooseUpdates(preview, editedTime);
+  if (!picks?.length) return;
+
+  // An open page that is replaced is closed meanwhile, so nothing saves over it.
+  await saveNow();
+  if (state.current?.dirty) return;
+  const open = state.current?.path;
+  const reopen = picks.some((p) => p.path && p.path === open);
+  if (reopen) closePage();
+  const show = (done) => showProgress({ text: t('updatingOneNote', done, picks.length), done, total: picks.length });
+  show(0);
+  const unlisten = await window.__TAURI__.event.listen('onenote-progress', (e) => show(e.payload.pagesDone));
+  try {
+    const done = await call('update_from_onenote', { folder, picks });
+    setStatus(t('updatedOneNote', done.pages));
+    if (done.failed.length) error(t('importFailed', done.failed.join('\n')));
+  } finally {
+    unlisten();
+    showProgress(null);
+    await refreshTree();
+    if (reopen) await openPage(open);
   }
 }
 

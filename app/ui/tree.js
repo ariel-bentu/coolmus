@@ -59,7 +59,7 @@ export function findNode(nodes, path) {
  * { state, open(node), newPage(folder), newFolder(parent), rename(node),
  *   move(node), moveTo(path, folder), remove(node), editLabel(node),
  *   reveal(path), openExternal(path), copy(node), cut(node), paste(folder),
- *   print(node), importOneNote(folder), removeRoot(node), toggleFlat(root), dropFiles(entries, folder), folderLabel(path), folderPath(path), select(node), saveOpenFolders() }
+ *   print(node), importOneNote(folder), updateFromOneNote(folder), removeRoot(node), toggleFlat(root), dropFiles(entries, folder), folderLabel(path), folderPath(path), select(node), saveOpenFolders() }
  */
 export async function renderTree(ctx) {
   const { state } = ctx;
@@ -188,6 +188,7 @@ export function folderMenu(ctx, node, x, y) {
       { text: t('newFolderHere'), action: () => ctx.newFolder(node.path) },
       { text: t('pasteItems'), action: () => ctx.paste(node.path) },
       { text: t('importOneNote'), action: () => ctx.importOneNote(node.path) },
+      { text: t('updateOneNote'), action: () => ctx.updateFromOneNote(node.path) },
       '-',
       !isRoot && { text: t('copyItem'), action: () => ctx.copy(node) },
       !isRoot && { text: t('cutItem'), action: () => ctx.cut(node) },

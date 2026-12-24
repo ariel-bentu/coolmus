@@ -101,6 +101,13 @@ Right-click a folder → *Import from OneNote…* and pick one or more files: `O
 - **Pictures** keep their position and size.
 - Right-to-left pages, which OneNote stores at negative positions, are moved onto the page.
 
+**Edited in OneNote after importing?** Download the notebook again as above, then right-click the folder → *Update from OneNote…* and pick the new files. Coolmus compares them with your pages and lists, latest first, the pages edited in OneNote since a date, which starts at the first edit made there after the import; change it to see more or fewer, and untick any page you don't want. *Update* replaces those pages whole and adds new ones to their section's folder.
+
+- A page is found even if you renamed or moved it in Coolmus, and keeps its name, place and tags. The version it replaces goes to the Recycle Bin.
+- A page also edited in Coolmus is marked and starts unticked: updating it replaces what you wrote here.
+- Pages deleted in OneNote are not deleted here. One you deleted in Coolmus is listed as new if it was edited in OneNote since the date.
+- OneNote's files give only each page's last edit, so the choice is by page, not by single strokes.
+
 ### Printing
 
 **Print** (Ctrl+P, the page menu, or right-click a page) and **Print the pages in this folder** (right-click a folder) open the system print dialog straight away, with the printer, copies, page range, preview and *Save as PDF*. Each sheet prints as one A4 page (rendered at about 290 dpi); sheets taller than A4, such as long OneNote imports, are split across pages. To print from your PDF viewer instead, use *Open in PDF viewer*.
@@ -130,7 +137,7 @@ app/ui/               The interface: plain HTML/CSS/JavaScript with no build ste
                       canvas.js (input, drawing, eraser, selection, text editing), ink.js (stroke
                       geometry, hit-testing, cutting strokes), tree.js (folders), ui.js (menus,
                       dialogs), media.js (pictures and camera), labels.js (calculated folder
-                      labels), export.js (PNG and printing), background.js (another PDF under a
+                      labels), onenote.js (choosing pages to update), export.js (PNG and printing), background.js (another PDF under a
                       page, rendered with pdf.js from vendor/pdfjs), i18n.js (Hebrew, English).
 .github/workflows/    release.yml: builds and drafts a Windows release for each version tag.
 ```

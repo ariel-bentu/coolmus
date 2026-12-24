@@ -348,10 +348,10 @@ pub async fn pick_onenote_files() -> Vec<String> {
 /// Progress of [`import_onenote`], sent as `onenote-progress` after each page.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ImportProgress {
-    file: String,
-    pages_done: usize,
-    pages: usize,
+pub struct ImportProgress {
+    pub file: String,
+    pub pages_done: usize,
+    pub pages: usize,
 }
 
 /// Imports one OneNote file into a new folder inside `folder`, named after

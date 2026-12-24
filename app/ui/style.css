@@ -265,6 +265,10 @@ dialog h3 { margin: 0 0 12px; }
 dialog .buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
 dialog label { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
 dialog input[type=text] { width: 100%; }
+.updateList { max-height: 45vh; overflow: auto; border-block: 1px solid var(--border); margin-block: 8px; }
+.updateList label { align-items: start; }
+.updateList small { display: block; color: var(--muted); }
+.updateList small.warn { color: var(--danger); }
 
 #toasts { position: fixed; inset-block-end: 34px; inset-inline-end: 12px; display: flex; flex-direction: column; gap: 6px; z-index: 60; max-width: 440px; }
 .toast {

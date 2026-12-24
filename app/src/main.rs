@@ -2,6 +2,7 @@
 
 mod backend;
 mod commands;
+mod onenote_update;
 mod settings;
 mod updates;
 
@@ -52,6 +53,8 @@ fn main() {
             commands::save_png,
             commands::pick_onenote_files,
             commands::import_onenote,
+            onenote_update::preview_onenote_update,
+            onenote_update::update_from_onenote,
             updates::check_update,
             updates::install_update,
         ])

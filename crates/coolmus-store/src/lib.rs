@@ -169,6 +169,16 @@ pub struct Loaded {
     pub changes: Vec<Change>,
 }
 
+/// A page's own times, in milliseconds since the Unix epoch. A page imported
+/// from OneNote has OneNote's until it is edited.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct PageStamp {
+    #[serde(skip)]
+    pub path: String,
+    pub created: u64,
+    pub modified: u64,
+}
+
 /// What the store remembers about a PDF without keeping it loaded.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Entry {
@@ -515,6 +525,30 @@ impl Store {
 
     // ---------- pages ----------
 
+    /// The times of every page in the roots, read from the files. Pages drawn
+    /// on another PDF are left out.
+    pub fn page_stamps(&mut self) -> Vec<PageStamp> {
+        #[derive(Deserialize)]
+        struct Data {
+            #[serde(flatten)]
+            stamp: PageStamp,
+            background: Option<serde::de::IgnoredAny>,
+        }
+        self.tree();
+        let mut stamps: Vec<PageStamp> = self
+            .index
+            .iter()
+            .filter(|(_, e)| e.is_page)
+            .filter_map(|(path, _)| {
+                let json = coolmus_pdf::page_data(&fs::read(path).ok()?).ok()??;
+                let data: Data = serde_json::from_slice(&json).ok()?;
+                data.background.is_none().then(|| PageStamp { path: path.clone(), ..data.stamp })
+            })
+            .collect();
+        stamps.sort_by(|a, b| a.path.cmp(&b.path));
+        stamps
+    }
+
     pub fn load_page(&self, path: &str) -> Result<Loaded> {
         let file = self.resolve(path)?;
         let bytes = fs::read(&file).map_err(io_err(&file))?;
@@ -539,7 +573,11 @@ impl Store {
             Some(_) => coolmus_pdf::write_over(&fs::read(file).map_err(io_err(file))?, page, &self.font).map_err(pdf_err)?,
             None => coolmus_pdf::write(page, &self.font).map_err(pdf_err)?,
         };
-        write_atomic(file, &bytes)?;
+        self.store_page(file, &bytes, page)
+    }
+
+    fn store_page(&mut self, file: &Path, bytes: &[u8], page: &Page) -> Result<()> {
+        write_atomic(file, bytes)?;
         let stamp = fs::metadata(file).map(|m| stamp_of(&m)).unwrap_or_default();
         self.index.insert(api_path(file), Entry { stamp, is_page: true, tags: page.tags.clone() });
         self.dirty = true;
@@ -554,6 +592,25 @@ impl Store {
             return Err(StoreError::InvalidPath);
         }
         self.write_page(&file, page)
+    }
+
+    /// Replaces a page's content with `page`'s, keeping its file name, id, tags
+    /// and paper. The old file goes to the system trash.
+    pub fn replace_page(&mut self, path: &str, page: &Page) -> Result<()> {
+        self.replace_page_with(path, page, |old| trash::delete(old).map_err(|e| StoreError::Trash(e.to_string())))
+    }
+
+    fn replace_page_with(&mut self, path: &str, page: &Page, discard: impl Fn(&Path) -> Result<()>) -> Result<()> {
+        let file = self.resolve_item(path)?;
+        let old = self.load_page(path)?.page;
+        if old.background.is_some() {
+            return Err(StoreError::InvalidPath);
+        }
+        let page = Page { id: old.id, title: old.title, tags: old.tags, paper: old.paper, ..page.clone() };
+        // Drawn before the old file goes, so a page that can't be is left as it was.
+        let bytes = coolmus_pdf::write(&page, &self.font).map_err(|source| StoreError::Pdf { path: file.clone(), source })?;
+        discard(&file)?;
+        self.store_page(&file, &bytes, &page)
     }
 
     /// The PDF a page is drawn on, without Coolmus's layer, for showing
@@ -584,6 +641,12 @@ impl Store {
         let dir = Self::unique(&self.resolve(parent)?, name, "", None)?;
         fs::create_dir_all(&dir).map_err(io_err(&dir))?;
         Ok(api_path(&dir))
+    }
+
+    /// The folder `name` in `parent`, created if it isn't there.
+    pub fn ensure_folder(&mut self, parent: &str, name: &str) -> Result<String> {
+        let dir = self.resolve(parent)?.join(sanitize_name(name)?);
+        if dir.is_dir() { Ok(api_path(&dir)) } else { self.create_folder(parent, name) }
     }
 
     /// Sets or clears a folder's calculated label.
@@ -825,6 +888,29 @@ mod tests {
         assert!(matches!(store.move_into(&folder, &folder), Err(StoreError::IntoItself)));
         assert!(matches!(store.move_into(&folder, &sub), Err(StoreError::IntoItself)));
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn replacing_a_page_keeps_its_name_tags_and_place() {
+        let root = temp_dir("replace");
+        let mut s = store(&[&root]);
+        let r = api_path(&root);
+        let mut old = Page::new("Mine");
+        old.tags = vec!["work".into()];
+        let path = s.create_page(&r, &old).unwrap();
+        let mut new = Page::new("Name in OneNote");
+        (new.created, new.modified, new.sheets) = (5, 7000, 2);
+
+        // If the old file can't be put away, it stays as it was.
+        let refuse = |_: &Path| Err(StoreError::Trash("no".into()));
+        assert!(s.replace_page_with(&path, &new, refuse).is_err());
+        assert_eq!(s.load_page(&path).unwrap().page.sheets, 1);
+
+        s.replace_page_with(&path, &new, |f| fs::remove_file(f).map_err(io_err(f))).unwrap();
+        let page = s.load_page(&path).unwrap().page;
+        assert_eq!((page.title.as_str(), &page.id, &page.tags, page.sheets), ("Mine", &old.id, &old.tags, 2));
+        assert_eq!(s.page_stamps(), [PageStamp { path, created: 5, modified: 7000 }]);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
