@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bounds, cutStroke, effectiveAlpha, hit, linePoints, onSheet, pieces, sheetCount, sheetRects, sheetTop, Smoother, SHEET_GAP, straightLine, totalHeight, widthAt } from '../ui/ink.js';
+import { bounds, cutStroke, effectiveAlpha, endOfContent, hit, linePoints, onSheet, pieces, sheetCount, sheetRects, sheetTop, Smoother, SHEET_GAP, straightLine, totalHeight, widthAt } from '../ui/ink.js';
 
 const pen = (over = {}) => ({ color: { r: 0, g: 0, b: 0, a: 255 }, width: 2, style: 'Solid', pressure_sensitive: true, ...over });
 const stroke = (points, over) => ({ id: 's', pen: pen(over), points });
@@ -60,6 +60,14 @@ test('dashed and dotted strokes split into pieces along the line', () => {
   const dots = pieces(stroke(line, { style: 'Dotted' }));
   assert.ok(dots.every((d) => d.pts.length === 1));
   close(dots[1].pts[0][0] - dots[0].pts[0][0], 7); // 2·2 + 3 apart
+});
+
+test('the end of the page is the start of its lowest item', () => {
+  const b = (minY, maxY) => ({ minX: 0, maxX: 9, minY, maxY });
+  assert.equal(endOfContent([], 300), 0);
+  assert.equal(endOfContent([b(500, 560), b(100, 200)], 300), 500);
+  assert.equal(endOfContent([b(558, 560)], 300), 520); // a dash: its line
+  assert.equal(endOfContent([b(0, 1000)], 300), 700); // a big picture: its last part
 });
 
 test('repeated points are dropped', () => {

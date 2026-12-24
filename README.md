@@ -19,7 +19,8 @@ On Windows 10 or 11: download the latest **`…_x64-setup.exe`** from [Releases]
 - **Straight lines.** Draw a roughly straight line and hold the pen still at its end for half a second: it becomes a straight line. Until you lift the pen, its end follows the pen, and a line within 3° of level or upright becomes exactly so. Curves and handwriting are left as drawn.
 - **An eraser that erases where it passes.** It cuts strokes at its edge and leaves the rest; passing over a text's letters removes that text box. Each drag is one undo step.
 - **Select, move, resize.** With the **Select** tool, tap an item or drag a rectangle around several, then move, resize (corner handle), duplicate or delete them. With something selected, the color, width, style and text-size controls change it.
-- **Text boxes.** With the **Text** tool, tap and type; in Hebrew the tap is the box's right edge. Each paragraph follows its own language. While you type, the toolbar shows the box's color and size, and changing them changes the text; drag the ✥ handle at the box's corner to move it. Double-tap a text box (Select tool) to edit it again.
+- **Text boxes.** With the **Text** tool, tap and type; in Hebrew the tap is the box's right edge. Each paragraph follows its own language. While you type, the toolbar shows the box's color and size, and changing them changes the text; drag the ✥ handle at the box's corner to move it. Double-tap a text box (Select tool) to edit it again. A finger's tap places text too, while its drag still moves the page.
+- **Today's date.** Press **Date**, then tap where it goes: `28/12/26` is written there as a text box, which you can move, edit or delete, and you are back to the tool you were using.
 - **Pictures** from a file or the photo gallery, the camera, the clipboard (Ctrl+V), or dropped on the page. Large photos are scaled down so files stay small.
 - **A4 sheets, several per file.** *Add page*, under the last sheet or in the page menu, adds a sheet and glides to it with the gap between the sheets in view; each sheet is a page in the PDF and in print. Ink stays on the paper and the page never grows by itself; scrolling stops at the first sheet's top and the last sheet's bottom. Blank, Lined, Grid or Dotted paper.
 - **Write on any PDF.** Other PDFs in your folders (worksheets, scans, slides) open with their pages as the paper. What you add is a layer on top: the PDF's own content never changes, and everyone still sees the PDF with your notes in any viewer.
@@ -44,7 +45,7 @@ On Windows 10 or 11: download the latest **`…_x64-setup.exe`** from [Releases]
 - **Where you are.** The status bar shows the page's folder path (with the folders' labels) and *page 2 of 3*; next to the title is when the page was last edited (*today 14:32*, *yesterday*, *3 days ago*, or the date), which changes only when its content does.
 - **Picks up where you left off.** Each page reopens at the zoom and position you left it at (remembered on this computer).
 - **The time** is on the toolbar, also in full page: handy in a meeting.
-- **Room to write.** Drag the sidebar's edge to resize it, hide it with Ctrl+B, or go full page (F) so the whole screen is paper.
+- **Room to write.** Drag the sidebar's edge to resize it, hide it with Ctrl+B, or go full page (F) so the whole screen is paper, staying where you were on the page. The toolbar is then a single row that fits a tablet held upright, with the colors in the color button's menu. *Go to the end of the page*, in the page menu, puts the last thing on the page at the top of the screen, with room to go on writing below it.
 
 ### Shortcuts
 

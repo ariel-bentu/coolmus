@@ -4,9 +4,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 // labels.js brings in ui.js, which listens on the document as it loads.
 globalThis.document ??= { addEventListener() {} };
-const { labelText, schoolYear } = await import('../ui/labels.js');
+const { dateStamp, labelText, schoolYear } = await import('../ui/labels.js');
 
 const rule = (over) => ({ kind: 'schoolGrade', firstGradeYear: 2024, classNumber: '3', ...over });
+
+test('the date is written day first, two digits each', () => {
+  assert.equal(dateStamp(new Date(2026, 11, 28)), '28/12/26');
+  assert.equal(dateStamp(new Date(2027, 0, 5)), '05/01/27');
+});
 
 test('the school year begins in September', () => {
   assert.equal(schoolYear(new Date(2026, 7, 31)), 2025);

@@ -186,6 +186,17 @@ export function bounds(stroke) {
   return { minX: minX - m, minY: minY - m, maxX: maxX + m, maxY: maxY + m };
 }
 
+/**
+ * Where the last line of a page's content starts, given its items' bounds:
+ * the top of the lowest one. Of a tall one (a big picture) only the last
+ * `most` is kept, and of a flat one (a dash, a dot) a line's height.
+ */
+export function endOfContent(items, most, line = 40) {
+  if (!items.length) return 0;
+  const last = items.reduce((a, b) => (b.maxY > a.maxY ? b : a));
+  return Math.max(0, last.maxY - Math.max(line, Math.min(most, last.maxY - last.minY)));
+}
+
 function distSqSeg(px, py, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1];
   const len = dx * dx + dy * dy;

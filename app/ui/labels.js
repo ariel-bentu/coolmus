@@ -11,6 +11,9 @@ export const DEFAULT_TEMPLATE = 'כיתה {grade}-{n}';
 /** The calendar year in which the school year containing `date` began (September–August). */
 export const schoolYear = (date = new Date()) => (date.getMonth() >= 8 ? date.getFullYear() : date.getFullYear() - 1);
 
+/** The date as written on a page: 28/12/26. */
+export const dateStamp = (d = new Date()) => [d.getDate(), d.getMonth() + 1, d.getFullYear() % 100].map((n) => String(n).padStart(2, '0')).join('/');
+
 /** Grade text for a grade number: 1 → א … 12 → יב; before and after school have their own words. */
 function gradeText(n) {
   if (n < 1) return t('gradeBefore');

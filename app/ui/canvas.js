@@ -11,13 +11,14 @@
 // applies it (which is what makes undo uniform).
 
 import * as bg from './background.js';
-import { PAPER_COLOR, bounds, cutStroke, drawPaper, effectiveAlpha, effectiveColor, hit, linePoints, onSheet, sheetRects, SHEET_GAP, Smoother, straightLine, strokePath, totalHeight, widthScale } from './ink.js';
+import { PAPER_COLOR, bounds, cutStroke, drawPaper, effectiveAlpha, effectiveColor, endOfContent, hit, linePoints, onSheet, sheetRects, SHEET_GAP, Smoother, straightLine, strokePath, totalHeight, widthScale } from './ink.js';
 import { t } from './i18n.js';
 import { isPalm, onPenNear } from './palm.js';
 
 const HANDLE = 16; // resize handle size, screen px
 const ADD_SHEET_ROOM = 64; // below the last sheet, for its add button, screen px
 const PICK = 6; // pick tolerance, screen px
+const TAP_MS = 500, TAP_SLOP = 12; // a finger's tap, rather than a drag: how short and how still
 const DOUBLE_TAP_MS = 450;
 const HOLD_MS = 500; // holding the pen still this long straightens the stroke
 const HOLD_SLOP = 5; // screen px the pen may wander and still count as held
@@ -29,13 +30,14 @@ const inside = (r, x, y, pad = 0) => x >= r.minX - pad && x <= r.maxX + pad && y
 const union = (a, b) => (a ? { minX: Math.min(a.minX, b.minX), minY: Math.min(a.minY, b.minY), maxX: Math.max(a.maxX, b.maxX), maxY: Math.max(a.maxY, b.maxY) } : b);
 
 export class SketchCanvas {
-  constructor(container, { onCommit, onZoom, onSelection, onSheetChange, onAddSheet }) {
+  constructor(container, { onCommit, onZoom, onSelection, onSheetChange, onAddSheet, onPlaceDate }) {
     this.container = container;
     this.onCommit = onCommit;
     this.onZoom = onZoom || (() => {});
     this.onSheetChange = onSheetChange || (() => {});
     this.onSelection = onSelection || (() => {});
     this.onAddSheet = onAddSheet;
+    this.onPlaceDate = onPlaceDate || (() => {});
     this.base = document.createElement('canvas');
     this.live = document.createElement('canvas');
     this.base.className = 'layer';
@@ -98,6 +100,7 @@ export class SketchCanvas {
     this.gesture = null;
     this.textsRef = null;
     this.fitPending = !view;
+    this.stay = null;
     if (view) {
       this.zoom = Math.min(8, Math.max(0.1, view.zoom));
       this.ox = -view.x * this.zoom;
@@ -124,15 +127,19 @@ export class SketchCanvas {
     this.selectionChanged();
   }
 
+  /** The zoom at which the page fills the view's width. */
+  fitZoom() {
+    return Math.min(2, Math.max(0.1, (this.container.clientWidth - (this.fullPage ? 0 : 48)) / this.page.width));
+  }
+
   fit() {
     const w = this.container.clientWidth;
     if (!this.page || w < 50) return;
+    this.zoom = this.fitZoom();
     if (this.fullPage) {
-      this.zoom = Math.min(2, Math.max(0.1, w / this.page.width));
       this.ox = 0;
       this.oy = 0;
     } else {
-      this.zoom = Math.min(2, Math.max(0.1, (w - 48) / this.page.width));
       this.ox = Math.max(24, (w - this.page.width * this.zoom) / 2);
       this.oy = 24;
     }
@@ -196,7 +203,27 @@ export class SketchCanvas {
    */
   revealSheet(i) {
     const r = sheetRects(this.page)[i];
-    const from = this.oy, to = this.container.clientHeight * 0.15 - (r.y - SHEET_GAP / 2) * this.zoom;
+    this.glideTo(this.container.clientHeight * 0.15 - (r.y - SHEET_GAP / 2) * this.zoom);
+  }
+
+  /**
+   * Glides to the end of what is on the page: its lowest ink, text or picture
+   * goes to the top of the view, leaving the rest free to go on writing.
+   */
+  revealEnd() {
+    if (!this.page) return;
+    const { strokes, texts, images } = this.page;
+    const y = endOfContent([
+      ...strokes.map((s) => this.boundsOf(s, 'stroke')),
+      ...texts.map((x) => this.boundsOf(x, 'text')),
+      ...images.map((x) => this.boundsOf(x, 'image')),
+    ], this.container.clientHeight / 3 / this.zoom);
+    this.glideTo(12 - y * this.zoom);
+  }
+
+  /** Scrolls smoothly until the page's top is at `to` in the view. */
+  glideTo(to) {
+    const from = this.oy;
     const start = performance.now();
     const step = (now) => {
       const k = Math.min(1, (now - start) / 350);
@@ -227,9 +254,16 @@ export class SketchCanvas {
     this.requestRender();
   }
 
+  /** Changes the view's size, staying at the same place on the page. */
   setFullPage(on) {
+    const w = this.container.clientWidth;
+    this.stay = this.page && {
+      x: (w / 2 - this.ox) / this.zoom, // the middle
+      y: -this.oy / this.zoom, // the top
+      fitted: Math.abs(this.zoom / this.fitZoom() - 1) < 0.01,
+      until: performance.now() + 1000, // the window may take a few steps to its new size
+    };
     this.fullPage = on;
-    this.fitPending = true; // re-fit once the layout has settled at its new size
     requestAnimationFrame(() => this.resize());
   }
 
@@ -496,6 +530,15 @@ export class SketchCanvas {
     if (this.fitPending && this.page && w > 50) {
       this.fitPending = false;
       this.fit();
+    }
+    if (this.stay && this.page && w > 50) {
+      const { x, y, fitted, until } = this.stay;
+      if (performance.now() > until) this.stay = null;
+      else {
+        if (fitted) this.fit(); // a page that filled the width still does
+        else this.ox = w / 2 - x * this.zoom;
+        if (y > 0 || !fitted) this.oy = -y * this.zoom;
+      }
     }
     this.render();
   }
@@ -924,7 +967,13 @@ export class SketchCanvas {
     const panning = e.button === 1 || this.spaceDown || this.tool === 'pan' || (e.pointerType === 'touch' && !this.touchDraws);
     const erasing = this.tool === 'eraser' || (e.pointerType === 'pen' && (e.buttons & 32) !== 0);
     if (panning) {
-      this.gesture = { kind: 'pan', id: e.pointerId, last: this.local(e), touchView: e.pointerType === 'touch' ? this.viewNow() : null };
+      const touch = e.pointerType === 'touch';
+      this.gesture = { kind: 'pan', id: e.pointerId, last: this.local(e), touchView: touch ? this.viewNow() : null };
+      // A finger moves the page, but its tap places text as the pen's does.
+      if (touch && (this.editing || this.tool === 'text' || this.tool === 'date')) {
+        this.gesture.tap = { ...this.local(e), at: this.toPage(e), time: performance.now() };
+        e.preventDefault(); // no mouse events after it, which would take the focus from the new box
+      }
       this.live.style.cursor = 'grabbing';
     } else if (this.editing) {
       // A tap outside the text box being edited finishes it.
@@ -936,20 +985,8 @@ export class SketchCanvas {
       this.eraseAt(e);
     } else if (this.tool === 'select') {
       this.selectDown(e);
-    } else if (this.tool === 'text') {
-      const [x, y] = this.toPage(e);
-      const id = this.pick(x, y);
-      if (id && this.page.texts.some((b) => b.id === id)) this.editText(id);
-      else if (onSheet(this.page, x, y)) {
-        // The click is where writing starts: the box's left edge, or its
-        // right edge in a right-to-left (Hebrew) interface.
-        const sheet = sheetRects(this.page).find((r) => y >= r.y && y <= r.y + r.h);
-        const rtl = document.documentElement.dir === 'rtl';
-        const room = rtl ? x - sheet.x - 16 : sheet.x + sheet.w - x - 16;
-        const width = Math.max(120, Math.min(320, room));
-        const left = rtl ? Math.max(sheet.x, x - width) : x;
-        this.beginTextEdit({ id: null, x: Math.round(left), y: Math.round(y - this.textSize * 0.65), width, text: '', size: this.textSize, color: this.pen.color });
-      }
+    } else if (this.tool === 'text' || this.tool === 'date') {
+      this.placeAt(...this.toPage(e));
       e.preventDefault(); // keep focus in the new text box
     } else if ((e.button === 0 || e.pointerType !== 'mouse') && onSheet(this.page, ...this.toPage(e))) {
       const smoother = new Smoother(this.smoothing, 0.4 / this.zoom, (8 * this.smoothing) / this.zoom, this.inkWidth(e));
@@ -963,6 +1000,50 @@ export class SketchCanvas {
   inkWidth(e) {
     const { pressure_sensitive, style, width } = this.pen;
     return e.pointerType === 'pen' && pressure_sensitive && style !== 'Pencil' && style !== 'Highlighter' ? width : 0;
+  }
+
+  /** A tap at (x, y) with the text or date tool. */
+  placeAt(x, y) {
+    if (this.tool === 'date') {
+      if (onSheet(this.page, x, y)) this.onPlaceDate(x, y);
+      return;
+    }
+    const id = this.pick(x, y);
+    if (id && this.page.texts.some((b) => b.id === id)) this.editText(id);
+    else if (onSheet(this.page, x, y)) {
+      const width = Math.max(120, Math.min(320, this.roomAt(x, y) - 16));
+      this.beginTextEdit({ id: null, text: '', color: this.pen.color, ...this.boxAt(x, y, width) });
+    }
+  }
+
+  /**
+   * Where a text box goes for a tap at (x, y), where its writing starts: the
+   * box's left edge, or its right edge in a right-to-left (Hebrew) interface.
+   */
+  boxAt(x, y, width) {
+    const sheet = this.sheetAt(y);
+    const left = document.documentElement.dir === 'rtl' ? x - width : Math.min(x, sheet.x + sheet.w - width);
+    return { x: Math.round(Math.max(sheet.x, left)), y: Math.round(y - this.textSize * 0.65), width, size: this.textSize };
+  }
+
+  sheetAt(y) {
+    return sheetRects(this.page).find((r) => y >= r.y && y <= r.y + r.h);
+  }
+
+  /** The space on the sheet from (x, y) to the edge the writing runs to. */
+  roomAt(x, y) {
+    const sheet = this.sheetAt(y);
+    return document.documentElement.dir === 'rtl' ? x - sheet.x : sheet.x + sheet.w - x;
+  }
+
+  /** Puts a short text on one line at (x, y), in a box just wide enough. */
+  placeLine(text, x, y) {
+    const ctx = this.lctx;
+    ctx.save();
+    ctx.font = `${this.textSize}px ${getComputedStyle(this.textLayer).fontFamily}`;
+    const width = Math.ceil(ctx.measureText(text).width);
+    ctx.restore();
+    this.onCommit({ texts: [...this.page.texts, { id: uid(), text, color: this.pen.color, ...this.boxAt(x, y, width), width: Math.ceil(width * 1.08) + 2 }] }); // the PDF's font may be a little wider
   }
 
   selectDown(e) {
@@ -1090,6 +1171,15 @@ export class SketchCanvas {
     clearTimeout(g.holdTimer);
     this.live.style.cursor = '';
     if (cancelled) return this.cancelGesture(g);
+    if (g.tap) {
+      const p = this.local(e);
+      if (performance.now() - g.tap.time > TAP_MS || Math.hypot(p.x - g.tap.x, p.y - g.tap.y) > TAP_SLOP) return;
+      Object.assign(this, g.touchView); // the little it moved
+      this.requestRender();
+      if (this.editing) this.endTextEdit();
+      else this.placeAt(...g.tap.at);
+      return;
+    }
     if (g.kind === 'draw') {
       const p = this.toPage(e);
       // A lifting pen reports no pressure; the taper takes care of the end.

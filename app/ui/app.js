@@ -10,7 +10,7 @@ import { renderTree, allFolders, findNode, parentOf, baseName, isInside, isFlat,
 import { pagePng, printSheets } from './export.js';
 import * as bg from './background.js';
 import { fromBlob, pickFile, takePhoto } from './media.js';
-import { editLabel, labelText } from './labels.js';
+import { dateStamp, editLabel, labelText } from './labels.js';
 import { chooseUpdates } from './onenote.js';
 import { bindPalmRejection } from './palm.js';
 
@@ -55,6 +55,7 @@ const ICONS = {
   paper_Grid: icon(SHEET + '<path d="M6 9h12M6 15h12M10 3v18M14 3v18"/>'),
   paper_Dotted: icon(SHEET + '<path d="M9.5 8.5h.01M14.5 8.5h.01M9.5 12h.01M14.5 12h.01M9.5 15.5h.01M14.5 15.5h.01" stroke-width="2.6"/>'),
   addSheet: icon('<path d="M6 3h8l4 4v14H6z"/><path d="M12 10v7M8.5 13.5h7"/>'),
+  pageEnd: icon('<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>'),
   removeSheet: icon('<path d="M6 3h8l4 4v14H6z"/><path d="M8.5 13.5h7"/>'),
   clearPage: icon('<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/>'),
   print: icon('<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>'),
@@ -79,6 +80,7 @@ const state = {
   openFolders: new Set(),
   search: '',
   tool: 'pen',
+  toolBefore: 'pen', // the date tool's
   fullPage: false,
   busy: false,
   sheet: 0, // the sheet in view, from the canvas
@@ -204,6 +206,10 @@ function saveOpenFolders() {
 const canvas = new SketchCanvas($('stage'), {
   onCommit: (change) => commit(change),
   onAddSheet: () => addSheet(),
+  onPlaceDate: (x, y) => {
+    canvas.placeLine(dateStamp(), x, y);
+    setTool(state.toolBefore);
+  },
   onZoom: (z) => ($('zoomFit').textContent = Math.round(z * 100) + '%'),
   onSheetChange: (i) => {
     state.sheet = i;
@@ -352,7 +358,12 @@ function bindSidebarResizer() {
   });
 }
 
+/** The date tool puts one date, then goes back to the tool before it; so does pressing it again. */
 function setTool(tool) {
+  if (tool === 'date') {
+    if (state.tool === 'date') tool = state.toolBefore;
+    else state.toolBefore = state.tool;
+  }
   state.tool = tool;
   canvas.setTool(tool);
   renderToolbar();
@@ -909,6 +920,7 @@ function renderToolbar() {
   $('swatches').querySelectorAll('.swatch').forEach((s) => s.classList.toggle('on', s.dataset.color === hex));
   // The color button shows a custom color; for the toolbar's own it shows a rainbow.
   $('colorChip').style.background = PALETTE.includes(hex) ? '' : hex;
+  $('colorChip').style.setProperty('--ink', hex); // shown where the toolbar has no room for its colors
   $('width').value = sliderFromWidth(shownWidth(shown));
   $('widthOut').textContent = shownWidth(shown);
   $('stylePreview').innerHTML = styleSvg(shown.style, shownWidth(shown), colorCss(shown.color));
@@ -1155,7 +1167,10 @@ function openColorPanel(anchor) {
       },
     });
   const recent = loadRecentColors();
+  // Without room for them in the toolbar (full page), its colors come first here.
+  const inPanel = !$('swatches').offsetParent;
   const panel = el('div', { class: 'colorPanel' },
+    inPanel && el('div', { class: 'colorMain' }, ...PALETTE.map(chip)),
     ...(recent.length ? [el('div', { class: 'label', text: t('recentColors') }), el('div', { class: 'colorRow' }, ...recent.map(chip))] : []),
     el('div', { class: 'colorGrid' }, ...COLOR_GRID.map(chip)),
   );
@@ -1255,6 +1270,8 @@ function bind() {
     if (!c) return;
     const r = e.currentTarget.getBoundingClientRect();
     showMenu(r.left, r.bottom + 4, [
+      { icon: ICONS.pageEnd, text: t('pageEnd'), action: () => canvas.revealEnd() },
+      '-',
       // A page drawn on a PDF has that PDF's pages as its paper.
       ...(c.page.background
         ? []

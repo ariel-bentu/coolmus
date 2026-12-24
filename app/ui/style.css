@@ -83,6 +83,8 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .colorPanel .chip:hover { transform: scale(1.15); }
 .colorPanel .chip.on { outline: 2px solid var(--accent); outline-offset: 1px; }
 .colorPanel .label { padding: 0 2px; }
+.colorMain { display: flex; justify-content: space-between; padding-block: 2px 4px; }
+.colorPanel .colorMain .chip { width: 25px; height: 25px; border-radius: 50%; }
 .swatch {
   width: 22px; height: 22px; border-radius: 50%; padding: 0; min-height: 0;
   border: 2px solid transparent; outline: 1px solid rgba(0, 0, 0, 0.15);
@@ -203,6 +205,7 @@ dialog select { min-width: 5em; }
 #stage.eraser .live { cursor: none; }
 #stage.select .live { cursor: default; }
 #stage.text .live { cursor: text; }
+#stage.date .live { cursor: copy; }
 
 /* Text boxes live in an HTML layer transformed like the canvas, so they use the
    browser's own Hebrew/English layout. They never take pointer input; the
@@ -316,9 +319,34 @@ svg.styleLine .paper { fill: #fdfdfb; stroke: none; }
 /* Full-page mode: only the toolbar and the paper remain. */
 body.full #sidebar, body.full #pagebar, body.full #status { display: none !important; }
 /* …and the toolbar keeps only drawing controls, on a single row. */
-body.full #toolbar { flex-wrap: nowrap; overflow-x: auto; }
+body.full #toolbar { flex-wrap: nowrap; overflow: hidden; }
 body.full #toolbar > * { flex-shrink: 0; }
-body.full :is(#sidebarBtn, #sidebarSep, #fullBtn, #pageMenu, #oneNoteBtn, #settingsBtn, #langBtn, #toolbar .spacer) { display: none; }
+body.full #toolbar .spacer { flex-shrink: 1; }
+body.full :is(#sidebarBtn, #sidebarSep, #fullBtn, #settingsBtn, #langBtn, #pressure) { display: none; }
+/* It never scrolls: what has less use while writing goes as the width does.
+   The colors go first (into the color button's panel), down to the pen, text,
+   eraser, color, undo and redo, page menu and time on a tablet held upright. */
+body.full #toolbar :is([data-tool=date], [data-tool=select], [data-tool=pan], #imageBtn, #pageMenu) span { display: none; }
+body.full #toolbar button { min-height: 36px; min-width: 36px; justify-content: center; }
+body.full #toolbar .swatch { min-width: 0; min-height: 0; }
+@media (max-width: 1719px) {
+  body.full #swatches { display: none; }
+  body.full #colorChip { background: var(--ink) !important; }
+}
+@media (max-width: 1449px) {
+  body.full #toolbar :is(#zoomOut, #zoomIn, label.group > span) { display: none; }
+}
+@media (max-width: 1249px) {
+  body.full #toolbar :is(label.group, #zoomFit) { display: none; }
+}
+@media (max-width: 949px) {
+  body.full #toolbar :is([data-tool=pan], .tool span) { display: none; }
+}
+@media (max-width: 779px) {
+  body.full #toolbar :is(.sep, #imageBtn) { display: none; }
+}
+.pageIcon { display: none; }
+body.full .pageIcon { display: block; }
 
 /* Exit control for full-page mode, sized for touch/pen (no keyboard needed). */
 #exitFull { display: none; }
