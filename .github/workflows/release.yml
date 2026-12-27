@@ -50,8 +50,12 @@ jobs:
             2. Run it. It installs for your user only, no administrator rights needed, and adds Coolmus to the Start menu.
             3. Windows may say *"Windows protected your PC"*, because the installer isn't signed yet: click **More info → Run anyway**.
 
+            If *Smart App Control* is on (some Windows 11 computers), it may block Coolmus until its releases are signed.
+
             ## התקנה ב-Windows
 
             1. מורידים מהרשימה למטה את הקובץ שמסתיים ב-**_x64-setup.exe**.
             2. מפעילים אותו. ההתקנה היא למשתמש הנוכחי בלבד, בלי הרשאות מנהל, וקולמוס מתווסף לתפריט התחל.
             3. אם Windows מציג *"Windows protected your PC"* (המתקין עדיין לא חתום): לוחצים על **More info** ואז **Run anyway**.
+
+            [Code signing policy](https://github.com/ariel-bentu/coolmus/blob/main/docs/code-signing.md) · [Privacy policy](https://github.com/ariel-bentu/coolmus/blob/main/docs/privacy.md)

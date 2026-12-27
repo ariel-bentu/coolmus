@@ -6,7 +6,9 @@ A pen notebook for Windows, Hebrew first. Every page is an ordinary **PDF file**
 
 ## Install
 
-On Windows 10 or 11: download the latest **`…_x64-setup.exe`** from [Releases](https://github.com/ariel-bentu/coolmus/releases) and run it. It installs for your user only (no administrator rights), in Hebrew or English, and adds Coolmus to the Start menu; WebView2 is installed if it's missing. The installer isn't signed yet, so Windows may show *"Windows protected your PC"*: click **More info → Run anyway**.
+On Windows 10 or 11: download the latest **`…_x64-setup.exe`** from [Releases](https://github.com/ariel-bentu/coolmus/releases) and run it. It installs for your user only (no administrator rights), in Hebrew or English, and adds Coolmus to the Start menu; WebView2 is installed if it's missing. The installer isn't signed yet, so Windows may show *"Windows protected your PC"*: click **More info → Run anyway**. If *Smart App Control* is on (some Windows 11 computers), it may block Coolmus with no way to allow just one app.
+
+To uninstall, use Windows *Settings → Apps → Installed apps*. Your pages stay in your folders.
 
 ## Features
 
@@ -171,6 +173,10 @@ To build an installer (.msi or setup.exe), install the Tauri CLI with `cargo ins
 Release builds on Windows don't open a console window. The app also builds and runs on macOS and Linux, which is handy for development.
 
 **Data locations.** Pages are in the folders you add (default `Documents\Coolmus`; the `COOLMUS_DATA_DIR` environment variable overrides the default). Settings are in `%APPDATA%\Coolmus\config`.
+
+## Code signing policy
+
+Releases aren't signed yet; we intend to apply for free code signing for open-source projects from SignPath Foundation. How releases are built, who approves them and what will be signed is in the [code signing policy](docs/code-signing.md). Coolmus collects nothing about you: see the [privacy policy](docs/privacy.md).
 
 ## License
 
