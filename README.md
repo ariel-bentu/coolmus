@@ -172,6 +172,21 @@ Release builds on Windows don't open a console window. The app also builds and r
 
 **Data locations.** Pages are in the folders you add (default `Documents\Coolmus`; the `COOLMUS_DATA_DIR` environment variable overrides the default). Settings are in `%APPDATA%\Coolmus\config`.
 
+
+## Looking for testers · מחפש נסיינים
+
+Coolmus is new, and real-world pen testing is what it needs most right now.
+If you write with a pen on Windows — a Surface or any Windows Ink device —
+please try it for a week and tell me what works and what is missing:
+[open an issue](https://github.com/ariel-bentu/coolmus/issues/new/choose)
+(Hebrew or English), especially about ink feel on your device and how
+faithfully OneNote import brings your notebooks over.
+
+קולמוס חדשה, והדבר שהיא הכי צריכה עכשיו הוא ניסיון אמיתי עם עט.
+אם אתם כותבים בעט על Windows, נסו אותה שבוע וספרו מה עובד ומה חסר —
+[פתחו Issue](https://github.com/ariel-bentu/coolmus/issues/new/choose)
+בעברית או באנגלית.
+
 ## License
 
 MIT; see [LICENSE](LICENSE). The bundled [pdf.js](https://github.com/mozilla/pdf.js) in `app/ui/vendor/pdfjs` is Apache-2.0, with its own license files.
