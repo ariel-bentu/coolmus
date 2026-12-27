@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions & discussion / שאלות ודיון
+    url: https://github.com/ariel-bentu/coolmus/discussions
+    about: Ask how something works, or share how you use Coolmus. / לשאול איך משהו עובד, או לשתף איך אתם משתמשים בקולמוס.

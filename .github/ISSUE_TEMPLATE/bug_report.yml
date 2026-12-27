@@ -1,0 +1,49 @@
+name: Bug report / דיווח באג
+description: Something doesn't work as expected / משהו לא עובד כצפוי
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing Coolmus! Hebrew or English are both fine.
+        תודה שאתם מנסים את קולמוס! אפשר לכתוב בעברית או באנגלית.
+  - type: input
+    id: version
+    attributes:
+      label: Coolmus version / גרסת קולמוס
+      description: Shown in Settings, or the release you installed (e.g. v0.4.3).
+      placeholder: v0.4.3
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and pen / מכשיר ועט
+      description: e.g. Surface Pro 9 + Slim Pen 2, or a Wacom / XP-Pen model.
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version / גרסת Windows
+      placeholder: Windows 11 24H2
+    validations:
+      required: false
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened? / מה קרה?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / צעדים לשחזור
+      placeholder: |
+        1. Open a page
+        2. Draw with the pen
+        3. ...
+    validations:
+      required: false

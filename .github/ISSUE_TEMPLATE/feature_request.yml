@@ -1,0 +1,28 @@
+name: Feature request / בקשת פיצ'ר
+description: Something Coolmus should do / משהו שכדאי שקולמוס תעשה
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Hebrew or English are both fine. / אפשר לכתוב בעברית או באנגלית.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do? / מה אתם מנסים לעשות?
+      description: The workflow or problem, not just the feature. This helps find the right solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea / הרעיון שלכם
+    validations:
+      required: false
+  - type: input
+    id: device
+    attributes:
+      label: Device and pen (if relevant) / מכשיר ועט (אם רלוונטי)
+    validations:
+      required: false
